@@ -19,7 +19,11 @@ import reactor.core.publisher.Mono;
 @RequestMapping("/payments")
 public class PaymentReturnBffController {
 
+<<<<<<< HEAD
     @Value("${app.frontend.base-url:https://ashy-stone-0e63b4a0f.6.azurestaticapps.net}")
+=======
+    @Value("${app.frontend.base-url:http://localhost:5173}")
+>>>>>>> 99634279718d08a4b7610d33cf61d4b62625dc0c
     private String frontendBaseUrl;
 
     @RequestMapping(value = "/return", method = {RequestMethod.GET, RequestMethod.POST})
@@ -52,4 +56,8 @@ public class PaymentReturnBffController {
                 .location(builder.build().encode().toUri())
                 .build();
     }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 99634279718d08a4b7610d33cf61d4b62625dc0c
