@@ -100,6 +100,36 @@ flowchart LR
 
 Las colas de trabajo son durables y tienen colas de mensajes fallidos (`q.housekeeper.dlq`, `q.voucher.dlq` y `q.email.dlq`). El envío de email está desactivado por defecto; housekeeping y voucher se procesan, pero actualmente sus servicios registran la operación en los logs, no ejecutan una integración externa.
 
+## Uso de Kafka en los microservicios
+
+Kafka se usa para distribuir **eventos de dominio**: hechos que ya ocurrieron, como crear o actualizar una reserva o una unidad. El servicio que origina el cambio publica un evento en un topic y los servicios interesados lo consumen independientemente. Así, auditoría y reportes pueden reaccionar sin que el servicio de origen tenga que invocarlos directamente ni esperar a que terminen su trabajo.
+
+```mermaid
+flowchart LR
+    RES[ms-reservations] -->|reservations.events| K[(Kafka)]
+    RES -->|audit.timeline| K
+    CAT[ms-catalog] -->|catalog.events| K
+    CAT -->|audit.timeline| K
+    K -->|audit.timeline · audit-group| AUD[msaudit]
+    K -->|reservations.events · report-group| REP[msreport]
+```
+
+| Topic | Quién publica | Eventos publicados | Quién consume |
+| --- | --- | --- | --- |
+| `reservations.events` | `ms-reservations` | `RESERVATION_CREATED`, `RESERVATION_STATUS_UPDATED` | `msreport` (`report-group`) |
+| `catalog.events` | `ms-catalog` | `UNIT_CREATED`, `UNIT_UPDATED`, `UNIT_DELETED` | No hay un consumidor implementado actualmente. |
+| `audit.timeline` | `ms-reservations`, `ms-catalog` | Los eventos de reservas y catálogo | `msaudit` (`audit-group`) |
+
+Los productores envían el evento como un objeto con campos JSON, entre ellos `eventType`, el identificador de la reserva o unidad, `actor` y `timestamp`; el contenido específico depende del tipo de evento. La clave del mensaje es el ID de la reserva o unidad. Esto permite que los eventos de una misma entidad se asignen a la misma partición y conserven su orden dentro de ella.
+
+En concreto, al crear una reserva o cambiar su estado, `ms-reservations` publica el evento tanto en `reservations.events` como en `audit.timeline`. Al crear, actualizar o eliminar una unidad, `ms-catalog` lo publica en `catalog.events` y en `audit.timeline`. `msaudit` interpreta los eventos de auditoría y guarda sus datos. `msreport` recibe los eventos de reservas y guarda el mensaje para generar un registro de reporte; actualmente no calcula indicadores a partir de él.
+
+Cada consumidor pertenece a un **grupo de consumidores**. Los grupos `audit-group` y `report-group` tienen sus propios offsets y reciben de forma independiente los eventos de sus topics. Si en el futuro se agregan varias instancias de un mismo servicio al mismo grupo, Kafka puede repartir las particiones entre ellas. Kafka conserva los eventos según su configuración; no es una llamada HTTP ni un comando de una cola de trabajo.
+
+En Docker Compose, los servicios se conectan al broker mediante `KAFKA_HOST=kafka:29092` en la red interna. Los clientes que corren fuera de Docker usan el listener externo en el puerto `9092`, anunciado mediante `KAFKA_ADVERTISED_HOST`. La configuración actual levanta un único broker sin autenticación ni cifrado y conserva los datos hasta 24 horas, con un límite de 1 GB; es una configuración de desarrollo/despliegue básico, no de alta disponibilidad.
+
+Kafka y RabbitMQ tienen propósitos distintos en este proyecto: Kafka distribuye eventos que pueden interesar a varios consumidores; RabbitMQ enruta tareas/comandos concretos, como housekeeping, voucher y email, hacia sus colas de trabajo.
+
 ## Requisitos
 
 - Docker Desktop con Docker Compose.
