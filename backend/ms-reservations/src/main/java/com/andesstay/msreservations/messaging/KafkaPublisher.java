@@ -1,16 +1,18 @@
 package com.andesstay.msreservations.messaging;
 
+import com.andesstay.msreservations.dto.ReservationEvent;
 import com.andesstay.msreservations.model.Reservation;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
-
-import java.util.HashMap;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class KafkaPublisher {
+
+    private static final Logger logger = LoggerFactory.getLogger(KafkaPublisher.class);
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
@@ -18,20 +20,29 @@ public class KafkaPublisher {
     public static final String TOPIC_AUDIT = "audit.timeline";
 
     public void publishReservationEvent(String eventType, Reservation reservation, String actor) {
-        Map<String, Object> event = new HashMap<>();
-        event.put("eventType", eventType);
-        event.put("reservationId", reservation.getId());
-        event.put("unitId", reservation.getUnitId());
-        event.put("guestId", reservation.getGuestId());
-        event.put("status", reservation.getStatus().name());
-        event.put("startDate", reservation.getStartDate().toString());
-        event.put("endDate", reservation.getEndDate().toString());
-        event.put("createdAt", reservation.getCreatedAt().toString());
-        event.put("updatedAt", reservation.getUpdatedAt().toString());
-        event.put("actor", actor != null ? actor : "SYSTEM");
-        event.put("timestamp", System.currentTimeMillis());
+        ReservationEvent event = new ReservationEvent(
+                eventType,
+                reservation.getId(),
+                reservation.getUnitId(),
+                reservation.getGuestId(),
+                reservation.getStatus().name(),
+                reservation.getStartDate().toString(),
+                reservation.getEndDate().toString(),
+                reservation.getCreatedAt().toString(),
+                reservation.getUpdatedAt().toString(),
+                actor == null ? "SYSTEM" : actor,
+                System.currentTimeMillis());
+        String key = String.valueOf(reservation.getId());
 
-        kafkaTemplate.send(TOPIC_RESERVATIONS, String.valueOf(reservation.getId()), event);
-        kafkaTemplate.send(TOPIC_AUDIT, String.valueOf(reservation.getId()), event);
+        publish(TOPIC_RESERVATIONS, key, event);
+        publish(TOPIC_AUDIT, key, event);
+    }
+
+    private void publish(String topic, String key, ReservationEvent event) {
+        kafkaTemplate.send(topic, key, event).whenComplete((result, error) -> {
+            if (error != null) {
+                logger.error("Could not publish reservation event {} to topic {}", event.eventType(), topic, error);
+            }
+        });
     }
 }

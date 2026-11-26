@@ -104,6 +104,7 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
       KAFKA_HOST: kafka:29092
+      KAFKA_ADMIN_TOKEN: ${KAFKA_ADMIN_TOKEN:-}
     depends_on:
       postgres-db:
         condition: service_healthy

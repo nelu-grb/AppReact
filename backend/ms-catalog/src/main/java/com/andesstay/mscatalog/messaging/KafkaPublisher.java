@@ -1,13 +1,11 @@
 package com.andesstay.mscatalog.messaging;
 
+import com.andesstay.mscatalog.dto.UnitEvent;
 import com.andesstay.mscatalog.model.Unit;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-
-import java.util.concurrent.CompletableFuture;
-import java.util.Map;
 
 @Service
 public class KafkaPublisher {
@@ -22,26 +20,25 @@ public class KafkaPublisher {
     }
 
     public void publishUnitEvent(String eventType, Unit unit, String actor) {
-        Map<String, Object> event = Map.of(
-                "eventType", eventType,
-                "unitId", unit.getUnitId(),
-                "name", unit.getName(),
-                "type", unit.getType().name(),
-                "city", unit.getCity(),
-                "availability", unit.getAvailability(),
-                "actor", actor == null ? "SYSTEM" : actor,
-                "timestamp", System.currentTimeMillis());
-        CompletableFuture.runAsync(() -> {
-            try {
-                kafkaTemplate.send(TOPIC_CATALOG, String.valueOf(unit.getUnitId()), event)
-                    .whenComplete((result, error) -> {
-                        if (error != null) {
-                            logger.warn("Could not publish catalog event {} for unit {}", eventType, unit.getUnitId(), error);
-                        }
-                    });
-                kafkaTemplate.send(TOPIC_AUDIT, String.valueOf(unit.getUnitId()), event);
-            } catch (RuntimeException error) {
-                logger.warn("Could not publish catalog event {} for unit {}", eventType, unit.getUnitId(), error);
+        UnitEvent event = new UnitEvent(
+                eventType,
+                unit.getUnitId(),
+                unit.getName(),
+                unit.getType().name(),
+                unit.getCity(),
+                unit.getAvailability(),
+                actor == null ? "SYSTEM" : actor,
+                System.currentTimeMillis());
+        String key = String.valueOf(unit.getUnitId());
+
+        publish(TOPIC_CATALOG, key, event);
+        publish(TOPIC_AUDIT, key, event);
+    }
+
+    private void publish(String topic, String key, UnitEvent event) {
+        kafkaTemplate.send(topic, key, event).whenComplete((result, error) -> {
+            if (error != null) {
+                logger.error("Could not publish catalog event {} to topic {}", event.eventType(), topic, error);
             }
         });
     }

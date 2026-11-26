@@ -1,8 +1,9 @@
 package com.react.backend.msaudit.listener;
 
+import com.react.backend.msaudit.dto.DomainEvent;
 import com.react.backend.msaudit.service.AuditService;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -22,19 +23,21 @@ public class AuditKafkaListener {
     }
 
     @KafkaListener(topics = "audit.timeline", groupId = "audit-group")
-    public void consume(String message) {
-        log.info("Evento de auditoría capturado desde Kafka: {}", message);
-        try {
-            JsonNode event = objectMapper.readTree(message);
-            auditService.saveEvent(
-                    event.path("eventType").asText("DOMAIN_EVENT"),
-                        event.has("reservationId")
-                            ? event.path("reservationId").asText()
-                            : event.path("unitId").asText("N/A"),
-                    event.path("actor").asText("KAFKA_CONSUMER"),
-                    message);
-        } catch (Exception exception) {
-            log.warn("Evento Kafka no tiene el formato esperado", exception);
+    public void consume(String message) throws JsonProcessingException {
+        DomainEvent event = objectMapper.readValue(message, DomainEvent.class);
+        if (event == null || event.eventType() == null || event.eventType().isBlank()) {
+            throw new IllegalArgumentException("Kafka audit event must include eventType and an aggregate ID");
         }
+        Long aggregateIdValue = event.reservationId() == null ? event.unitId() : event.reservationId();
+        if (aggregateIdValue == null) {
+            throw new IllegalArgumentException("Kafka audit event must include eventType and an aggregate ID");
+        }
+
+        String actor = event.actor() == null || event.actor().isBlank()
+                ? "KAFKA_CONSUMER"
+                : event.actor();
+        String aggregateId = String.valueOf(aggregateIdValue);
+        log.info("Processing audit event type={} aggregateId={}", event.eventType(), aggregateId);
+        auditService.saveEvent(event.eventType(), aggregateId, actor, message);
     }
 }

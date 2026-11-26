@@ -16,6 +16,7 @@ AndesStay es el backend de una plataforma para administrar alojamientos y reserv
 | `msreport` | `8085` | Reportes e indicadores. |
 | PostgreSQL | `5433` | Persistencia de datos. |
 | Kafka | `9092` | Eventos para auditoría y reportes. |
+| Kafka UI | `8086` | Inspección visual de topics y consumer groups. |
 | RabbitMQ | `5672` | Comandos para notificaciones y tareas. |
 
 El BFF recibe las solicitudes del cliente y las deriva al servicio correspondiente. PostgreSQL guarda los datos; Kafka distribuye eventos y RabbitMQ gestiona comandos asíncronos.
@@ -112,21 +113,50 @@ flowchart LR
     CAT -->|audit.timeline| K
     K -->|audit.timeline · audit-group| AUD[msaudit]
     K -->|reservations.events · report-group| REP[msreport]
+    K -->|catalog.events · report-group| REP
 ```
 
 | Topic | Quién publica | Eventos publicados | Quién consume |
 | --- | --- | --- | --- |
 | `reservations.events` | `ms-reservations` | `RESERVATION_CREATED`, `RESERVATION_STATUS_UPDATED` | `msreport` (`report-group`) |
-| `catalog.events` | `ms-catalog` | `UNIT_CREATED`, `UNIT_UPDATED`, `UNIT_DELETED` | No hay un consumidor implementado actualmente. |
+| `catalog.events` | `ms-catalog` | `UNIT_CREATED`, `UNIT_UPDATED`, `UNIT_DELETED` | `msreport` (`report-group`) |
 | `audit.timeline` | `ms-reservations`, `ms-catalog` | Los eventos de reservas y catálogo | `msaudit` (`audit-group`) |
 
-Los productores envían el evento como un objeto con campos JSON, entre ellos `eventType`, el identificador de la reserva o unidad, `actor` y `timestamp`; el contenido específico depende del tipo de evento. La clave del mensaje es el ID de la reserva o unidad. Esto permite que los eventos de una misma entidad se asignen a la misma partición y conserven su orden dentro de ella.
+Los productores envían eventos JSON tipados (`ReservationEvent` y `UnitEvent`) con `eventType`, el identificador de la entidad, `actor` y `timestamp`; el contenido específico depende del tipo de evento. La clave del mensaje es el ID de la reserva o unidad. Esto permite que los eventos de una misma entidad se asignen a la misma partición y conserven su orden dentro de ella.
 
-En concreto, al crear una reserva o cambiar su estado, `ms-reservations` publica el evento tanto en `reservations.events` como en `audit.timeline`. Al crear, actualizar o eliminar una unidad, `ms-catalog` lo publica en `catalog.events` y en `audit.timeline`. `msaudit` interpreta los eventos de auditoría y guarda sus datos. `msreport` recibe los eventos de reservas y guarda el mensaje para generar un registro de reporte; actualmente no calcula indicadores a partir de él.
+En concreto, al crear una reserva o cambiar su estado, `ms-reservations` publica el evento tanto en `reservations.events` como en `audit.timeline`. Al crear, actualizar o eliminar una unidad, `ms-catalog` lo publica en `catalog.events` y en `audit.timeline`. `msaudit` interpreta los eventos de auditoría y guarda sus datos. `msreport` consume eventos de reservas y catálogo y guarda el mensaje para generar un registro de reporte; actualmente no calcula indicadores a partir de él.
 
-Cada consumidor pertenece a un **grupo de consumidores**. Los grupos `audit-group` y `report-group` tienen sus propios offsets y reciben de forma independiente los eventos de sus topics. Si en el futuro se agregan varias instancias de un mismo servicio al mismo grupo, Kafka puede repartir las particiones entre ellas. Kafka conserva los eventos según su configuración; no es una llamada HTTP ni un comando de una cola de trabajo.
+Cada consumidor pertenece a un **grupo de consumidores**. `audit-group` y `report-group` mantienen offsets independientes. `report-group` consume los topics de reservas y catálogo; varias instancias del mismo servicio en ese grupo pueden repartirse sus particiones. Los tres topics se crean con 3 particiones, factor de replicación 1, política `delete`, retención de 7 días y límite de 1 GB por partición. El broker local es de un solo nodo: RF 1 no ofrece tolerancia a la caída del broker.
 
-En Docker Compose, los servicios se conectan al broker mediante `KAFKA_HOST=kafka:29092` en la red interna. Los clientes que corren fuera de Docker usan el listener externo en el puerto `9092`, anunciado mediante `KAFKA_ADVERTISED_HOST`. La configuración actual levanta un único broker sin autenticación ni cifrado y conserva los datos hasta 24 horas, con un límite de 1 GB; es una configuración de desarrollo/despliegue básico, no de alta disponibilidad.
+En Docker Compose, los servicios se conectan al broker mediante `KAFKA_HOST=kafka:29092` en la red interna. Los clientes que corren fuera de Docker usan el listener externo en el puerto `9092`, anunciado mediante `KAFKA_ADVERTISED_HOST`. La configuración usa ZooKeeper con un broker, sin autenticación ni cifrado en el protocolo Kafka. Kafka UI está disponible en el puerto `8086`.
+
+Los consumidores validan los eventos y reintentan el procesamiento hasta dos veces después del intento inicial. Si aún falla, registran el topic, partición y offset para que el mensaje defectuoso no detenga el consumo del resto.
+
+### Administración de Kafka
+
+`msaudit` crea los tres topics al iniciar y ofrece endpoints básicos de administración. Para habilitar estos endpoints, configura `KAFKA_ADMIN_TOKEN` en el `.env`; sin token, la API de administración queda deshabilitada. Envía el valor en el header `X-Kafka-Admin-Token`.
+
+| Operación | Endpoint |
+| --- | --- |
+| Listar topics y su configuración | `GET /api/kafka/topics` |
+| Crear topic (factor de replicación fijo en 1) | `POST /api/kafka/topics` |
+| Inspeccionar topic | `GET /api/kafka/topics/{name}` |
+| Aumentar particiones (Kafka no permite reducirlas) | `PUT /api/kafka/topics/{name}/partitions` |
+| Modificar `retention.ms`, `retention.bytes` o `cleanup.policy` | `PUT /api/kafka/topics/{name}/config` |
+| Eliminar topic | `DELETE /api/kafka/topics/{name}` |
+| Listar consumer groups | `GET /api/kafka/consumer-groups` |
+
+Ejemplo para crear un topic:
+
+```powershell
+$headers = @{ "X-Kafka-Admin-Token" = $env:KAFKA_ADMIN_TOKEN }
+$body = @{ name = "demo.events"; partitions = 3 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "http://localhost:8083/api/kafka/topics" -Headers $headers -ContentType "application/json" -Body $body
+```
+
+Kafka UI permite inspeccionar y administrar topics y grupos desde el navegador. En EC2, limita el acceso a Kafka UI, al endpoint administrativo y al listener Kafka externo mediante las reglas de red del Security Group.
+
+Al cambiar el broker existente de KRaft a ZooKeeper, los mensajes y offsets del clúster anterior no se migran. Planifica una interrupción y considera los datos del broker anterior descartables antes de levantar esta configuración.
 
 Kafka y RabbitMQ tienen propósitos distintos en este proyecto: Kafka distribuye eventos que pueden interesar a varios consumidores; RabbitMQ enruta tareas/comandos concretos, como housekeeping, voucher y email, hacia sus colas de trabajo.
 
@@ -143,6 +173,7 @@ El proyecto carga las variables desde `.env` en la raíz. Antes de iniciar, comp
 ```dotenv
 KAFKA_HOST=kafka:29092
 KAFKA_ADVERTISED_HOST=localhost
+KAFKA_ADMIN_TOKEN=<token-local-para-administracion>
 RABBITMQ_HOST=rabbitmq
 RABBITMQ_PORT=5672
 RABBITMQ_ERLANG_COOKIE=<valor-local>

@@ -1,0 +1,36 @@
+package com.react.backend.msaudit.config;
+
+import org.apache.kafka.common.config.TopicConfig;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.config.TopicBuilder;
+
+@Configuration
+public class KafkaTopicConfig {
+
+    @Bean
+    public NewTopic reservationsEventsTopic() {
+        return topic("reservations.events");
+    }
+
+    @Bean
+    public NewTopic catalogEventsTopic() {
+        return topic("catalog.events");
+    }
+
+    @Bean
+    public NewTopic auditTimelineTopic() {
+        return topic("audit.timeline");
+    }
+
+    private NewTopic topic(String name) {
+        return TopicBuilder.name(name)
+                .partitions(3)
+                .replicas(1)
+                .config(TopicConfig.CLEANUP_POLICY_CONFIG, TopicConfig.CLEANUP_POLICY_DELETE)
+                .config(TopicConfig.RETENTION_MS_CONFIG, "604800000")
+                .config(TopicConfig.RETENTION_BYTES_CONFIG, "1073741824")
+                .build();
+    }
+}
