@@ -15,10 +15,12 @@ public class KafkaPublisher {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
+    // recibe el cliente que envia los mensajes a kafka
     public KafkaPublisher(KafkaTemplate<String, Object> kafkaTemplate) {
         this.kafkaTemplate = kafkaTemplate;
     }
 
+    // crea el evento y lo envia al topic del catalogo y al historial de auditoria
     public void publishUnitEvent(String eventType, Unit unit, String actor) {
         UnitEvent event = new UnitEvent(
                 eventType,
@@ -35,10 +37,11 @@ public class KafkaPublisher {
         publish(TOPIC_AUDIT, key, event);
     }
 
+    // envia el evento y registra un error si kafka rechaza el mensaje
     private void publish(String topic, String key, UnitEvent event) {
         kafkaTemplate.send(topic, key, event).whenComplete((result, error) -> {
             if (error != null) {
-                logger.error("Could not publish catalog event {} to topic {}", event.eventType(), topic, error);
+                logger.error("No se pudo publicar el evento del catalogo {} en el topic {}", event.eventType(), topic, error);
             }
         });
     }

@@ -26,6 +26,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <excludes>
+                        <!-- evita compilar las pruebas como parte del codigo principal -->
                         <exclude>src/test/**</exclude>
                     </excludes>
                 </configuration>

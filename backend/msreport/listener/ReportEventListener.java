@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 
 @Service
+// guarda eventos de reservas y alojamientos para los reportes
 public class ReportEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(ReportEventListener.class);
@@ -20,36 +21,40 @@ public class ReportEventListener {
     private final ReportRepository reportRepository;
     private final ObjectMapper objectMapper;
 
+    // recibe el repositorio y el convertidor de mensajes json
     public ReportEventListener(ReportRepository reportRepository, ObjectMapper objectMapper) {
         this.reportRepository = reportRepository;
         this.objectMapper = objectMapper;
     }
 
+    // guarda los cambios recibidos del servicio de reservas
     @KafkaListener(topics = "reservations.events", groupId = "report-group")
     public void consumeReservationEvent(String message) throws JsonProcessingException {
         saveEvent(message, "RESERVATION_EVENT", "reservationId");
     }
 
+    // guarda los cambios recibidos del catalogo
     @KafkaListener(topics = "catalog.events", groupId = "report-group")
     public void consumeCatalogEvent(String message) throws JsonProcessingException {
         saveEvent(message, "CATALOG_EVENT", "unitId");
     }
 
+    // valida el evento y guarda su contenido como reporte
     private void saveEvent(String message, String reportType, String aggregateIdField)
             throws JsonProcessingException {
         DomainEvent event = objectMapper.readValue(message, DomainEvent.class);
         if (event == null) {
-            throw new IllegalArgumentException("Kafka event must include eventType and " + aggregateIdField);
+            throw new IllegalArgumentException("El evento de Kafka debe incluir eventType y el identificador del elemento");
         }
         Long aggregateId = "reservationId".equals(aggregateIdField)
                 ? event.reservationId()
                 : event.unitId();
         if (event.eventType() == null || event.eventType().isBlank() || aggregateId == null) {
             throw new IllegalArgumentException(
-                    "Kafka event must include eventType and " + aggregateIdField);
+                    "El evento de Kafka debe incluir eventType y el identificador del elemento");
         }
 
         reportRepository.save(new Report(reportType, message, LocalDateTime.now()));
-        log.info("Stored {} from Kafka event type={}", reportType, event.eventType());
+        log.info("Se guardó {} desde un evento de Kafka tipo={}", reportType, event.eventType());
     }
 }

@@ -1,5 +1,6 @@
 package com.andesstay.msreservations.dto;
 
+// describe el cambio y los datos de la reserva el responsable y la hora
 public record ReservationEvent(
         String eventType,
         Long reservationId,

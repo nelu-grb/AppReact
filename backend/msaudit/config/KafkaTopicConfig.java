@@ -7,23 +7,28 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
 
 @Configuration
+// crea los topics usados por los servicios
 public class KafkaTopicConfig {
 
+    // registra el topic de cambios en las reservas
     @Bean
     public NewTopic reservationsEventsTopic() {
         return topic("reservations.events");
     }
 
+    // registra el topic de cambios en el catalogo
     @Bean
     public NewTopic catalogEventsTopic() {
         return topic("catalog.events");
     }
 
+    // registra el topic comun de auditoria
     @Bean
     public NewTopic auditTimelineTopic() {
         return topic("audit.timeline");
     }
 
+    // crea tres particiones una copia y limites de retencion para el topic
     private NewTopic topic(String name) {
         return TopicBuilder.name(name)
                 .partitions(3)

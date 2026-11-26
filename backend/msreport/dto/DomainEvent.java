@@ -1,5 +1,6 @@
 package com.react.backend.msreport.dto;
 
+// contiene los datos de reservas o alojamientos usados en los reportes
 public record DomainEvent(
         String eventType,
         Long reservationId,

@@ -1,5 +1,6 @@
 package com.react.backend.msaudit.dto;
 
+// contiene los datos de reservas o alojamientos enviados a auditoria
 public record DomainEvent(
         String eventType,
         Long reservationId,

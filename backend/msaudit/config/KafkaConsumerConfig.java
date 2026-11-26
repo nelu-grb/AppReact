@@ -27,6 +27,7 @@ public class KafkaConsumerConfig {
     @Value("${spring.kafka.bootstrap-servers:localhost:9092}")
     private String bootstrapServers;
 
+    // prepara la lectura con el grupo los formatos y los limites de mensajes
     @Bean
     public ConsumerFactory<String, String> consumerFactory() {
         Map<String, Object> props = new HashMap<>();
@@ -40,14 +41,16 @@ public class KafkaConsumerConfig {
         return new DefaultKafkaConsumerFactory<>(props);
     }
 
+    // espera dos reintentos antes de registrar el error final
     @Bean
     public CommonErrorHandler kafkaErrorHandler() {
         return new DefaultErrorHandler((record, exception) ->
-                log.error("Kafka event exhausted retries: topic={}, partition={}, offset={}",
+                log.error("Se agotaron los reintentos del evento de Kafka: topic={}, partición={}, desplazamiento={}",
                         record.topic(), record.partition(), record.offset(), exception),
                 new FixedBackOff(1000L, 2L));
     }
 
+    // conecta el consumidor con el manejo comun de errores
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory(
             CommonErrorHandler kafkaErrorHandler) {

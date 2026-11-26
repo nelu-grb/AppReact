@@ -134,7 +134,7 @@ Los consumidores validan los eventos y reintentan el procesamiento hasta dos vec
 
 ### Administración de Kafka
 
-`msaudit` crea los tres topics al iniciar y ofrece endpoints básicos de administración. Para habilitar estos endpoints, configura `KAFKA_ADMIN_TOKEN` en el `.env`; sin token, la API de administración queda deshabilitada. Envía el valor en el header `X-Kafka-Admin-Token`.
+`msaudit` crea los tres topics al iniciar y ofrece endpoints básicos de administración. Estos endpoints no validan un token administrativo; limita el acceso al puerto 8083 a operadores de confianza.
 
 | Operación | Endpoint |
 | --- | --- |
@@ -149,9 +149,8 @@ Los consumidores validan los eventos y reintentan el procesamiento hasta dos vec
 Ejemplo para crear un topic:
 
 ```powershell
-$headers = @{ "X-Kafka-Admin-Token" = $env:KAFKA_ADMIN_TOKEN }
 $body = @{ name = "demo.events"; partitions = 3 } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri "http://localhost:8083/api/kafka/topics" -Headers $headers -ContentType "application/json" -Body $body
+Invoke-RestMethod -Method Post -Uri "http://localhost:8083/api/kafka/topics" -ContentType "application/json" -Body $body
 ```
 
 Kafka UI permite inspeccionar y administrar topics y grupos desde el navegador. En EC2, limita el acceso a Kafka UI, al endpoint administrativo y al listener Kafka externo mediante las reglas de red del Security Group.
@@ -173,7 +172,6 @@ El proyecto carga las variables desde `.env` en la raíz. Antes de iniciar, comp
 ```dotenv
 KAFKA_HOST=kafka:29092
 KAFKA_ADVERTISED_HOST=localhost
-KAFKA_ADMIN_TOKEN=<token-local-para-administracion>
 RABBITMQ_HOST=rabbitmq
 RABBITMQ_PORT=5672
 RABBITMQ_ERLANG_COOKIE=<valor-local>

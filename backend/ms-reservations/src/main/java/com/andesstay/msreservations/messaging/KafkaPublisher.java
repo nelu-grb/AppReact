@@ -19,6 +19,7 @@ public class KafkaPublisher {
     public static final String TOPIC_RESERVATIONS = "reservations.events";
     public static final String TOPIC_AUDIT = "audit.timeline";
 
+    // crea el evento y lo envia al topic de reservas y al historial de auditoria
     public void publishReservationEvent(String eventType, Reservation reservation, String actor) {
         ReservationEvent event = new ReservationEvent(
                 eventType,
@@ -38,10 +39,11 @@ public class KafkaPublisher {
         publish(TOPIC_AUDIT, key, event);
     }
 
+    // envia el evento y registra un error si kafka rechaza el mensaje
     private void publish(String topic, String key, ReservationEvent event) {
         kafkaTemplate.send(topic, key, event).whenComplete((result, error) -> {
             if (error != null) {
-                logger.error("Could not publish reservation event {} to topic {}", event.eventType(), topic, error);
+                logger.error("No se pudo publicar el evento de reserva {} en el topic {}", event.eventType(), topic, error);
             }
         });
     }
