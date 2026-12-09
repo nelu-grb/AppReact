@@ -126,9 +126,11 @@ Los productores envían eventos JSON tipados (`ReservationEvent` y `UnitEvent`) 
 
 En concreto, al crear una reserva o cambiar su estado, `ms-reservations` publica el evento tanto en `reservations.events` como en `audit.timeline`. Al crear, actualizar o eliminar una unidad, `ms-catalog` lo publica en `catalog.events` y en `audit.timeline`. `msaudit` interpreta los eventos de auditoría y guarda sus datos. `msreport` consume eventos de reservas y catálogo y guarda el mensaje para generar un registro de reporte; actualmente no calcula indicadores a partir de él.
 
-Cada consumidor pertenece a un **grupo de consumidores**. `audit-group` y `report-group` mantienen offsets independientes. `report-group` consume los topics de reservas y catálogo; varias instancias del mismo servicio en ese grupo pueden repartirse sus particiones. Los tres topics se crean con 3 particiones, factor de replicación 1, política `delete`, retención de 7 días y límite de 1 GB por partición. El broker local es de un solo nodo: RF 1 no ofrece tolerancia a la caída del broker.
+Cada consumidor pertenece a un **grupo de consumidores**. `audit-group` y `report-group` mantienen offsets independientes. `report-group` consume los topics de reservas y catálogo; varias instancias del mismo servicio en ese grupo pueden repartirse sus particiones. Los tres topics se crean con 3 particiones, factor de replicación 3, política `delete`, retención de 7 días y límite de 1 GB por partición. Los topics internos de Kafka también usan replicación 3 y requieren al menos 2 réplicas sincronizadas para aceptar escrituras.
 
-En Docker Compose, los servicios se conectan al broker mediante `KAFKA_HOST=kafka:29092` en la red interna. Los clientes que corren fuera de Docker usan el listener externo en el puerto `9092`, anunciado mediante `KAFKA_ADVERTISED_HOST`. La configuración usa ZooKeeper con un broker, sin autenticación ni cifrado en el protocolo Kafka. Kafka UI está disponible en el puerto `8086`.
+En Docker Compose, los servicios se conectan a los tres brokers mediante `KAFKA_HOST=kafka:29092,kafka2:29092,kafka3:29092` en la red interna. Los clientes que corren fuera de Docker pueden usar los listeners de los puertos `9092`, `9093` y `9094`, anunciados mediante `KAFKA_ADVERTISED_HOST`. La configuración usa un ensemble ZooKeeper de tres nodos y tres brokers Kafka. Los servicios no tienen autenticación ni cifrado en el protocolo Kafka. Kafka UI está disponible en el puerto `8086`.
+
+Los seis nodos de Kafka y ZooKeeper se ejecutan como contenedores en el mismo host EC2. Esto demuestra una topología de tres nodos, pero no protege contra la caída de ese host ni equivale a tres instancias EC2 independientes.
 
 Los consumidores validan los eventos y reintentan el procesamiento hasta dos veces después del intento inicial. Si aún falla, registran el topic, partición y offset para que el mensaje defectuoso no detenga el consumo del resto.
 
@@ -139,7 +141,7 @@ Los consumidores validan los eventos y reintentan el procesamiento hasta dos vec
 | Operación | Endpoint |
 | --- | --- |
 | Listar topics y su configuración | `GET /api/kafka/topics` |
-| Crear topic (factor de replicación fijo en 1) | `POST /api/kafka/topics` |
+| Crear topic (factor de replicación fijo en 3) | `POST /api/kafka/topics` |
 | Inspeccionar topic | `GET /api/kafka/topics/{name}` |
 | Aumentar particiones (Kafka no permite reducirlas) | `PUT /api/kafka/topics/{name}/partitions` |
 | Modificar `retention.ms`, `retention.bytes` o `cleanup.policy` | `PUT /api/kafka/topics/{name}/config` |
@@ -153,9 +155,9 @@ $body = @{ name = "demo.events"; partitions = 3 } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri "http://localhost:8083/api/kafka/topics" -ContentType "application/json" -Body $body
 ```
 
-Kafka UI permite inspeccionar y administrar topics y grupos desde el navegador. En EC2, limita el acceso a Kafka UI, al endpoint administrativo y al listener Kafka externo mediante las reglas de red del Security Group.
+Kafka UI permite inspeccionar y administrar topics y grupos desde el navegador. En EC2, limita el acceso a Kafka UI, al endpoint administrativo y a los puertos externos de Kafka mediante las reglas de red del Security Group. El listener externo usa PLAINTEXT; abre los puertos `9092`-`9094` solo si clientes fuera de Docker los necesitan.
 
-Al cambiar el broker existente de KRaft a ZooKeeper, los mensajes y offsets del clúster anterior no se migran. Planifica una interrupción y considera los datos del broker anterior descartables antes de levantar esta configuración.
+Al cambiar la topología Kafka existente a este ensemble ZooKeeper, los mensajes y offsets del clúster anterior no se migran. Planifica una interrupción y considera los datos del broker anterior descartables antes de levantar esta configuración por primera vez.
 
 Kafka y RabbitMQ tienen propósitos distintos en este proyecto: Kafka distribuye eventos que pueden interesar a varios consumidores; RabbitMQ enruta tareas/comandos concretos, como housekeeping, voucher y email, hacia sus colas de trabajo.
 
@@ -170,7 +172,7 @@ Kafka y RabbitMQ tienen propósitos distintos en este proyecto: Kafka distribuye
 El proyecto carga las variables desde `.env` en la raíz. Antes de iniciar, comprueba que estén definidas las necesarias para el entorno de mensajería:
 
 ```dotenv
-KAFKA_HOST=kafka:29092
+KAFKA_HOST=kafka:29092,kafka2:29092,kafka3:29092
 KAFKA_ADVERTISED_HOST=localhost
 RABBITMQ_HOST=rabbitmq
 RABBITMQ_PORT=5672
@@ -179,7 +181,7 @@ RABBITMQ_USER=<usuario-local>
 RABBITMQ_PASSWORD=<contraseña-local>
 ```
 
-Usa una IP o DNS accesible en `KAFKA_ADVERTISED_HOST` si clientes externos se conectarán a Kafka. Para habilitar el envío de correos, configura `RESEND_API_KEY` y `RESEND_FROM_EMAIL`; el correo está deshabilitado por defecto en Compose.
+Usa una IP o DNS accesible en `KAFKA_ADVERTISED_HOST` si clientes externos se conectarán a Kafka. Si solo se conectan contenedores de Compose, no abras los puertos `9092`-`9094` en el Security Group. Para habilitar el envío de correos, configura `RESEND_API_KEY` y `RESEND_FROM_EMAIL`; el correo está deshabilitado por defecto en Compose.
 
 No publiques credenciales reales ni compartas el archivo `.env`.
 
