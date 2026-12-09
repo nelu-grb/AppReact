@@ -8,7 +8,7 @@ services:
       ZOOKEEPER_SERVER_ID: 1
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
-      ZOOKEEPER_SERVERS: "server.1=zookeeper:2888:3888;server.2=zookeeper2:2888:3888;server.3=zookeeper3:2888:3888"
+      ZOOKEEPER_SERVERS: "zookeeper:2888:3888;zookeeper2:2888:3888;zookeeper3:2888:3888"
     volumes:
       - zookeeper1_data:/var/lib/zookeeper/data
       - zookeeper1_log:/var/lib/zookeeper/log
@@ -30,7 +30,7 @@ services:
       ZOOKEEPER_SERVER_ID: 2
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
-      ZOOKEEPER_SERVERS: "server.1=zookeeper:2888:3888;server.2=zookeeper2:2888:3888;server.3=zookeeper3:2888:3888"
+      ZOOKEEPER_SERVERS: "zookeeper:2888:3888;zookeeper2:2888:3888;zookeeper3:2888:3888"
     volumes:
       - zookeeper2_data:/var/lib/zookeeper/data
       - zookeeper2_log:/var/lib/zookeeper/log
@@ -52,7 +52,7 @@ services:
       ZOOKEEPER_SERVER_ID: 3
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
-      ZOOKEEPER_SERVERS: "server.1=zookeeper:2888:3888;server.2=zookeeper2:2888:3888;server.3=zookeeper3:2888:3888"
+      ZOOKEEPER_SERVERS: "zookeeper:2888:3888;zookeeper2:2888:3888;zookeeper3:2888:3888"
     volumes:
       - zookeeper3_data:/var/lib/zookeeper/data
       - zookeeper3_log:/var/lib/zookeeper/log
