@@ -48,14 +48,14 @@ public class KafkaAdminService {
         return describeTopics(names);
     }
 
-    // valida el nombre y crea un topic con una copia
+    // valida el nombre y crea un topic con una replica en cada broker
     public Map<String, Object> createTopic(String name, int partitions) {
         validateTopicName(name);
         if (partitions < 1 || partitions > 12) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Las particiones deben estar entre 1 y 12");
         }
 
-        NewTopic topic = new NewTopic(name, partitions, (short) 1)
+        NewTopic topic = new NewTopic(name, partitions, (short) 3)
                 .configs(defaultTopicConfigs());
         await(adminClient.createTopics(List.of(topic)).all());
         return describeTopics(List.of(name)).get(0);

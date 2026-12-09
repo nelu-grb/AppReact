@@ -28,11 +28,11 @@ public class KafkaTopicConfig {
         return topic("audit.timeline");
     }
 
-    // crea tres particiones una copia y limites de retencion para el topic
+    // crea tres particiones con una replica en cada broker y limites de retencion
     private NewTopic topic(String name) {
         return TopicBuilder.name(name)
                 .partitions(3)
-                .replicas(1)
+                .replicas(3)
                 .config(TopicConfig.CLEANUP_POLICY_CONFIG, TopicConfig.CLEANUP_POLICY_DELETE)
                 .config(TopicConfig.RETENTION_MS_CONFIG, "604800000")
                 .config(TopicConfig.RETENTION_BYTES_CONFIG, "1073741824")
